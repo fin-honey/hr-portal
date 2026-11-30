@@ -202,6 +202,7 @@
   .fld-edit { margin-left: 6px; padding: 0 6px; font-size: 13px; }
   .fld-form { display: flex; flex-wrap: wrap; gap: 8px; }
   .fld-form input, .fld-form select { width: auto; min-width: 0; flex: 1 1 200px; }
+  .fld-form .fld-date { flex: 1 1 150px; }
   .edit-log div { font-size: 13px; }
   .state-hist { margin-top: 6px; font-size: 13px; }
   .row-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
@@ -1902,7 +1903,9 @@
               '</div>') +
             erow('Дата прийому', esc(o.start), { scope: 'official', oid: o.oid, field: 'start', kind: 'date', value: isoDate(o.start) }) +
             erow('Табельний номер', esc(o.tab), { scope: 'official', oid: o.oid, field: 'tab', kind: 'text', value: o.tab }) +
-            row('Залишок офіційних днів', o.balance ? balanceHtml(o.balance) + req14Html(o.balance.req14) : '') +
+            (o.balance
+              ? erow('Залишок офіційних днів', balanceHtml(o.balance) + req14Html(o.balance.req14), { scope: 'balance', account: o.oid, kind: 'balance', value: o.balance.balance })
+              : row('Залишок офіційних днів', '')) +
           '</dl></div>').join('')
       : '<div class="detail-block"><h3>Офіційне оформлення</h3><p class="muted">Не оформлений.</p></div>';
 
@@ -1928,14 +1931,16 @@
           (d.hasPrev
             ? erow('На посаді з', esc(d.positionSince), { scope: 'fact', field: 'positionSince', kind: 'date', value: isoDate(d.positionSince) })
             : row('На посаді з', esc(d.positionSince))) +
-          row('Залишок управлінських днів', d.mgmt ? balanceHtml(d.mgmt) : '') +
+          (d.mgmt
+            ? erow('Залишок управлінських днів', balanceHtml(d.mgmt), { scope: 'balance', account: d.mgmt.account, kind: 'balance', value: d.mgmt.balance })
+            : row('Залишок управлінських днів', '')) +
         '</dl>' + history + '</div>' +
         officials +
         '<div class="detail-block"><h3>Перевірка</h3>' + check +
           '<div class="field"><label for="vfNote">Примітка</label>' +
             '<textarea id="vfNote" rows="2" placeholder="Що не так або що уточнити">' + esc(d.note) + '</textarea>' +
             '<div class="hint">' + (d.needs ? 'Помилку в полі виправте кнопкою «Змінити» біля нього. ' : 'Щоб виправити дані, спершу «Повернути на перевірку». ') +
-              'Залишок днів — коригуванням у «Відпустки → Залишки днів».</div>' +
+              'Залишок днів: вкажіть, скільки днів є на дату (з 1С / даних HR) — від цієї дати портал рахує далі.</div>' +
           '</div>' +
           (d.editLog && d.editLog.length ? '<details class="edit-log"><summary>Виправлення (' + d.editLog.length + ')</summary>' +
             d.editLog.map(l => '<div class="muted">' + esc(l.when) + ', ' + esc(l.who) + ': ' + esc(l.field) + ' «' + esc(l.from || '—') + '» → «' + esc(l.to || '—') + '»</div>').join('') +
@@ -1971,7 +1976,12 @@
       const spec = JSON.parse(dd.dataset.fld);
       const opts = spec.list ? (d.options[spec.list] || []) : [];
       let input;
-      if (spec.kind === 'select') {
+      if (spec.kind === 'balance') {
+        const t = new Date();
+        const today = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+        input = '<input class="fld-input" type="text" inputmode="decimal" aria-label="Залишок днів" placeholder="Днів" value="' + esc(spec.value == null ? '' : spec.value) + '">' +
+          '<input class="fld-date" type="date" aria-label="На дату" value="' + today + '">';
+      } else if (spec.kind === 'select') {
         input = '<select class="fld-input">' + (opts.indexOf(spec.value) === -1 ? '<option value="">— оберіть —</option>' : '') +
           opts.map(x => '<option' + (x === spec.value ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>';
       } else {
@@ -1989,7 +1999,9 @@
       const redraw = data => { const note = $('#vfNote').value; drawVerifyCard(data); $('#vfNote').value = note; };
       dd.querySelector('[data-fcancel]').onclick = () => redraw(d);
       const submit = btn => withBusy(btn, async () => {
-        const r = await api('verify.edit', { pid: d.pid, scope: spec.scope, oid: spec.oid || '', field: spec.field, value: el.value });
+        const r = spec.kind === 'balance'
+          ? await api('verify.balance', { pid: d.pid, account: spec.account, days: el.value, date: dd.querySelector('.fld-date').value })
+          : await api('verify.edit', { pid: d.pid, scope: spec.scope, oid: spec.oid || '', field: spec.field, value: el.value });
         toast('Збережено');
         redraw(r);
       });
