@@ -414,7 +414,7 @@
     } catch (e) {
       if (e.gate) return;
       clearShell();
-      view().innerHTML = '<h1>Портал не завантажився</h1><p class="error">' + esc(e.error) + '</p>' +
+      view().innerHTML = '<h1>Портал не завантажився</h1><p class="error">' + esc(e.error || e.message) + '</p>' +
         '<p>Оновіть сторінку. Якщо помилка повторюється, надішліть цей текст адміністратору.</p>';
     }
   }
@@ -745,7 +745,7 @@
       $('#helpBody').innerHTML = r.html ||
         '<p class="muted">Для цієї сторінки довідки ще немає.</p>';
     } catch (e) {
-      if (!e.gate) $('#helpBody').innerHTML = '<p class="error">' + esc(e.error) + '</p>';
+      if (!e.gate) $('#helpBody').innerHTML = '<p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -779,7 +779,7 @@
       state.users = await api('users.list');
       drawUsers();
     } catch (e) {
-      view().innerHTML = '<h1>Користувачі</h1><p class="error">' + esc(e.error) + '</p>';
+      view().innerHTML = '<h1>Користувачі</h1><p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -908,7 +908,7 @@
       state.dict = await api('dicts.get', { code: code });
       drawDict();
     } catch (e) {
-      view().innerHTML = '<h1>Довідники</h1><p class="error">' + esc(e.error) + '</p>';
+      view().innerHTML = '<h1>Довідники</h1><p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -1015,7 +1015,7 @@
       drawRequestForm();
       if (draft) await restoreDraft(draft);
     } catch (e) {
-      view().innerHTML = '<h1>Нова заявка</h1><p class="error">' + esc(e.error) + '</p>';
+      view().innerHTML = '<h1>Нова заявка</h1><p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -1609,7 +1609,7 @@
       myDrafts = drafts;
       drawMine();
     } catch (e) {
-      view().innerHTML = '<h1>Мої заявки</h1><p class="error">' + esc(e.error) + '</p>';
+      view().innerHTML = '<h1>Мої заявки</h1><p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -1737,7 +1737,7 @@
       staff = await api('employees.list');
       drawEmployees();
     } catch (e) {
-      view().innerHTML = '<h1>Працівники</h1><p class="error">' + esc(e.error) + '</p>';
+      view().innerHTML = '<h1>Працівники</h1><p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -1808,7 +1808,7 @@
       verifyData = await api('verify.list');
       drawVerify();
     } catch (e) {
-      if (!e.gate) view().innerHTML = '<h1>Перевірка даних</h1><p class="error">' + esc(e.error) + '</p>';
+      if (!e.gate) view().innerHTML = '<h1>Перевірка даних</h1><p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -1864,7 +1864,7 @@
     try {
       drawVerifyCard(await api('verify.card', { pid: state.verifyPid }));
     } catch (e) {
-      if (!e.gate) $('#vfDetail').innerHTML = '<p class="error">' + esc(e.error) + '</p>';
+      if (!e.gate) $('#vfDetail').innerHTML = '<p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -2020,7 +2020,7 @@
     try {
       drawSecurity(await api('security.state'));
     } catch (e) {
-      if (!e.gate) view().innerHTML = '<h1>Безпека</h1><p class="error">' + esc(e.error) + '</p>';
+      if (!e.gate) view().innerHTML = '<h1>Безпека</h1><p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -2097,7 +2097,7 @@
       await loadHrQueue();
       drawHrDesk();
     } catch (e) {
-      if (!e.gate) view().innerHTML = '<h1>Заявки на оформлення</h1><p class="error">' + esc(e.error) + '</p>';
+      if (!e.gate) view().innerHTML = '<h1>Заявки на оформлення</h1><p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -2168,7 +2168,8 @@
     try {
       drawHrRequest(await api('hr.request', { id: state.hrCardId }));
     } catch (e) {
-      if (!e.gate) $('#hrDetail').innerHTML = '<p class="error">' + esc(e.error) + '</p>';
+      // e.error — помилка сервера; e.message — помилка в самій сторінці (щоб не було порожнього екрана)
+      if (!e.gate) $('#hrDetail').innerHTML = '<p class="error">' + esc(e.error || e.message || 'Не вдалося відкрити заявку') + '</p>';
     }
   }
 
@@ -2177,11 +2178,11 @@
     const open = d.status === 'Нова';
     const needOrderDate = rule.openOfficial || (rule.closeOfficial && d.officials.length > 0);
     const isTransfer = rule.openOfficial && rule.closeOfficial === true;
+    const hr = d.hr;
     // Тип зайнятості: збережений HR → зі статусу в заявці → як у поточному оформленні
     const empTypeDefault = hr['Тип зайнятості'] ||
       (d.empStatus === 'Оформлений на іншому місці роботи' ? 'За сумісництвом' : d.empStatus ? 'Основне місце роботи' : '') ||
       ((d.officials || [])[0] || {}).type || '';
-    const hr = d.hr;
     const field = (id, label, inner, hint) => '<div class="field"><label for="' + id + '">' + esc(label) + '</label>' + inner +
       (hint ? '<div class="hint">' + esc(hint) + '</div>' : '') + '</div>';
     const text = (id, key, type) => '<input type="' + (type || 'text') + '" id="' + id + '" value="' + esc(hr[key]) + '">';
@@ -2439,7 +2440,7 @@
     try {
       drawAccounting(await api('acc.overview'));
     } catch (e) {
-      if (!e.gate) view().innerHTML = '<h1>' + ACC_TITLES[section] + '</h1><p class="error">' + esc(e.error) + '</p>';
+      if (!e.gate) view().innerHTML = '<h1>' + ACC_TITLES[section] + '</h1><p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -2551,7 +2552,7 @@
       vacData = await api('vac.balances');
       drawVacBalances();
     } catch (e) {
-      if (!e.gate) view().innerHTML = '<h1>Залишки днів відпустки</h1><p class="error">' + esc(e.error) + '</p>';
+      if (!e.gate) view().innerHTML = '<h1>Залишки днів відпустки</h1><p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -2683,7 +2684,7 @@
     try {
       drawVacNew(await api('vac.formInit'));
     } catch (e) {
-      if (!e.gate) view().innerHTML = '<h1>Нова відпустка</h1><p class="error">' + esc(e.error) + '</p>';
+      if (!e.gate) view().innerHTML = '<h1>Нова відпустка</h1><p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -2785,7 +2786,7 @@
       ['#vrSearch', '#vrStatus', '#vrSort'].forEach(s => $(s).addEventListener(s === '#vrSearch' ? 'input' : 'change', filterVacReqs));
       filterVacReqs();
     } catch (e) {
-      if (!e.gate) view().innerHTML = '<h1>Заявки на відпустку</h1><p class="error">' + esc(e.error) + '</p>';
+      if (!e.gate) view().innerHTML = '<h1>Заявки на відпустку</h1><p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -2811,7 +2812,7 @@
     try {
       drawVacCard(await api('vac.card', { id: state.vacId }));
     } catch (e) {
-      if (!e.gate) $('#vacCard').innerHTML = '<p class="error">' + esc(e.error) + '</p>';
+      if (!e.gate) $('#vacCard').innerHTML = '<p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -3051,7 +3052,7 @@
       $('#c14Range').onchange = draw;
       draw();
     } catch (e) {
-      if (!e.gate) view().innerHTML = '<h1>Контроль 14 днів</h1><p class="error">' + esc(e.error) + '</p>';
+      if (!e.gate) view().innerHTML = '<h1>Контроль 14 днів</h1><p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -3070,7 +3071,7 @@
         '</tbody></table></div>';
       view().querySelectorAll('[data-id]').forEach(tr => tr.onclick = () => { state.vacId = tr.dataset.id; go('vaccard'); });
     } catch (e) {
-      if (!e.gate) view().innerHTML = '<h1>Борги офіційних днів</h1><p class="error">' + esc(e.error) + '</p>';
+      if (!e.gate) view().innerHTML = '<h1>Борги офіційних днів</h1><p class="error">' + esc(e.error || e.message) + '</p>';
     }
   }
 
@@ -3203,7 +3204,7 @@
     } catch (e) {
       if (e.gate) return;
       clearShell();
-      view().innerHTML = '<h1>Портал не завантажився</h1><p class="error">' + esc(e.error) + '</p>' +
+      view().innerHTML = '<h1>Портал не завантажився</h1><p class="error">' + esc(e.error || e.message) + '</p>' +
         '<p>Оновіть сторінку. Якщо помилка повторюється, надішліть цей текст адміністратору.</p>';
     }
   }
