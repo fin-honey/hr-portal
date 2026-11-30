@@ -199,6 +199,10 @@
   #fRoles { display: flex; flex-direction: column; gap: 6px; }
   .state-edit { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .state-edit select, .state-edit input { width: auto; min-width: 0; flex: 1 1 160px; }
+  .fld-edit { margin-left: 6px; padding: 0 6px; font-size: 13px; }
+  .fld-form { display: flex; flex-wrap: wrap; gap: 8px; }
+  .fld-form input, .fld-form select { width: auto; min-width: 0; flex: 1 1 200px; }
+  .edit-log div { font-size: 13px; }
   .state-hist { margin-top: 6px; font-size: 13px; }
   .row-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
   .home-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
@@ -1865,6 +1869,11 @@
 
   function drawVerifyCard(d) {
     const row = (k, val) => '<dt>' + esc(k) + '</dt><dd>' + (val || '<span class="muted">—</span>') + '</dd>';
+    // Поле, яке HR може виправити (поки людина потребує перевірки): показ + кнопка «Змінити»
+    const isoDate = s => { const m = String(s || '').match(/^(\d{2})\.(\d{2})\.(\d{4})$/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
+    const erow = (k, val, spec) => '<dt>' + esc(k) + '</dt><dd data-fld="' + esc(JSON.stringify(spec)) + '">' +
+      '<span class="fld-val">' + (val || '<span class="muted">—</span>') + '</span>' +
+      (d.needs ? '<button class="btn link fld-edit" type="button" aria-label="Змінити: ' + esc(k) + '">Змінити</button>' : '') + '</dd>';
     const name = [d.last, d.first, d.middle].filter(Boolean).join(' ');
     const approx = /приблизна/.test(d.sinceNote) ? ' <span class="tag new">дата приблизна</span>' : '';
 
@@ -1878,10 +1887,10 @@
     const officials = d.officials.length
       ? d.officials.map(o =>
           '<div class="detail-block"><h3>Оформлення: ' + esc(o.entity) + '</h3><dl class="details">' +
-            row('Офіційна посада', esc(o.position)) +
-            row('Оклад', o.salary ? esc(o.salary) + ' грн' : '') +
-            row('Графік', esc(o.schedule)) +
-            row('Тип зайнятості', esc(o.type)) +
+            erow('Офіційна посада', esc(o.position), { scope: 'official', oid: o.oid, field: 'position', kind: 'text', value: o.position }) +
+            erow('Оклад (ставка)', o.salary ? esc(o.salary) + ' грн' : '', { scope: 'official', oid: o.oid, field: 'salary', kind: 'number', value: o.salary }) +
+            erow('Графік', esc(o.schedule), { scope: 'official', oid: o.oid, field: 'schedule', kind: 'text', value: o.schedule }) +
+            erow('Тип зайнятості', esc(o.type), { scope: 'official', oid: o.oid, field: 'type', kind: 'select', list: 'types', value: o.type }) +
             row('Стан', '<b>' + esc(o.state) + '</b>' + (o.stateFrom ? ' <span class="muted">з ' + esc(o.stateFrom) + '</span>' : '') +
               (o.stateHistory.length ? '<details class="state-hist"><summary>Історія змін</summary>' +
                 o.stateHistory.map(h => '<div class="muted">' + esc(h.when) + ', ' + esc(h.who) + ': ' + esc(h.from) + ' → ' + esc(h.to) + '</div>').join('') +
@@ -1891,8 +1900,8 @@
                 '<input type="date" data-state-from="' + esc(o.oid) + '" aria-label="З якої дати">' +
                 '<button class="btn" data-state-save="' + esc(o.oid) + '">Змінити стан</button>' +
               '</div>') +
-            row('Дата прийому', esc(o.start)) +
-            row('Табельний номер', esc(o.tab)) +
+            erow('Дата прийому', esc(o.start), { scope: 'official', oid: o.oid, field: 'start', kind: 'date', value: isoDate(o.start) }) +
+            erow('Табельний номер', esc(o.tab), { scope: 'official', oid: o.oid, field: 'tab', kind: 'text', value: o.tab }) +
             row('Залишок офіційних днів', o.balance ? balanceHtml(o.balance) + req14Html(o.balance.req14) : '') +
           '</dl></div>').join('')
       : '<div class="detail-block"><h3>Офіційне оформлення</h3><p class="muted">Не оформлений.</p></div>';
@@ -1906,23 +1915,31 @@
       '<p class="lead">' + esc(d.unit) + (d.position ? ', ' + esc(d.position) : '') + '</p>' +
       '<div class="panel">' +
         '<div class="detail-block"><h3>Особисті дані</h3><dl class="details">' +
-          row('Прізвище, ім\'я, по батькові', esc(name)) +
-          row('РНОКПП', esc(d.ipn)) +
+          erow('Прізвище', esc(d.last), { scope: 'person', field: 'last', kind: 'text', value: d.last }) +
+          erow('Ім\'я', esc(d.first), { scope: 'person', field: 'first', kind: 'text', value: d.first }) +
+          erow('По батькові', esc(d.middle), { scope: 'person', field: 'middle', kind: 'text', value: d.middle }) +
+          erow('РНОКПП', esc(d.ipn), { scope: 'person', field: 'ipn', kind: 'text', value: d.ipn, inputmode: 'numeric' }) +
           row('Створено в порталі', esc(d.created) + (d.source ? ' <span class="muted">(' + esc(d.source) + ')</span>' : '')) +
         '</dl></div>' +
         '<div class="detail-block"><h3>Фактична робота</h3><dl class="details">' +
-          row('Підрозділ', esc(d.unit)) +
-          row('Посада', esc(d.position)) +
-          row('У компанії з', esc(d.since) + approx) +
-          row('На посаді з', esc(d.positionSince)) +
+          erow('Підрозділ', esc(d.unit), { scope: 'fact', field: 'unit', kind: 'select', list: 'units', value: d.unit }) +
+          erow('Посада', esc(d.position), { scope: 'fact', field: 'position', kind: 'text', list: 'positions', value: d.position }) +
+          erow('У компанії з', esc(d.since) + approx, { scope: 'fact', field: 'since', kind: 'date', value: isoDate(d.since) }) +
+          (d.hasPrev
+            ? erow('На посаді з', esc(d.positionSince), { scope: 'fact', field: 'positionSince', kind: 'date', value: isoDate(d.positionSince) })
+            : row('На посаді з', esc(d.positionSince))) +
           row('Залишок управлінських днів', d.mgmt ? balanceHtml(d.mgmt) : '') +
         '</dl>' + history + '</div>' +
         officials +
         '<div class="detail-block"><h3>Перевірка</h3>' + check +
           '<div class="field"><label for="vfNote">Примітка</label>' +
             '<textarea id="vfNote" rows="2" placeholder="Що не так або що уточнити">' + esc(d.note) + '</textarea>' +
-            '<div class="hint">Залишок днів можна виправити коригуванням у «Відпустки → Залишки днів». Про інші помилки напишіть у примітці й повідомте адміністратора.</div>' +
+            '<div class="hint">' + (d.needs ? 'Помилку в полі виправте кнопкою «Змінити» біля нього. ' : 'Щоб виправити дані, спершу «Повернути на перевірку». ') +
+              'Залишок днів — коригуванням у «Відпустки → Залишки днів».</div>' +
           '</div>' +
+          (d.editLog && d.editLog.length ? '<details class="edit-log"><summary>Виправлення (' + d.editLog.length + ')</summary>' +
+            d.editLog.map(l => '<div class="muted">' + esc(l.when) + ', ' + esc(l.who) + ': ' + esc(l.field) + ' «' + esc(l.from || '—') + '» → «' + esc(l.to || '—') + '»</div>').join('') +
+            '</details>' : '') +
           '<div class="form-actions">' +
             (d.needs
               ? '<button class="btn primary" id="vfConfirm">Дані правильні — підтвердити</button><button class="btn" id="vfNoteSave">Зберегти примітку</button>'
@@ -1947,6 +1964,41 @@
     }));
     $('#vfNoteSave').onclick = save('note', 'Примітку збережено');
     if ($('#vfReopen')) $('#vfReopen').onclick = save('reopen', 'Повернуто на перевірку');
+
+    // Виправлення одного поля: «Змінити» → поле вводу → «Зберегти» / «Скасувати»
+    view().querySelectorAll('[data-fld] .fld-edit').forEach(b => b.onclick = () => {
+      const dd = b.closest('dd');
+      const spec = JSON.parse(dd.dataset.fld);
+      const opts = spec.list ? (d.options[spec.list] || []) : [];
+      let input;
+      if (spec.kind === 'select') {
+        input = '<select class="fld-input">' + (opts.indexOf(spec.value) === -1 ? '<option value="">— оберіть —</option>' : '') +
+          opts.map(x => '<option' + (x === spec.value ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>';
+      } else {
+        const listId = spec.list ? 'dl-' + spec.list : '';
+        input = '<input class="fld-input" type="' + (spec.kind === 'date' ? 'date' : 'text') + '"' +
+          (spec.kind === 'number' || spec.inputmode ? ' inputmode="' + (spec.kind === 'number' ? 'decimal' : spec.inputmode) + '"' : '') +
+          (listId ? ' list="' + listId + '"' : '') + ' value="' + esc(spec.value || '') + '">' +
+          (listId ? '<datalist id="' + listId + '">' + opts.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>' : '');
+      }
+      dd.innerHTML = '<div class="fld-form">' + input +
+        '<button class="btn primary" type="button" data-fsave>Зберегти</button><button class="btn" type="button" data-fcancel>Скасувати</button></div>';
+      const el = dd.querySelector('.fld-input');
+      el.focus();
+      // Перемальовуємо картку, але не губимо ще не збережену примітку
+      const redraw = data => { const note = $('#vfNote').value; drawVerifyCard(data); $('#vfNote').value = note; };
+      dd.querySelector('[data-fcancel]').onclick = () => redraw(d);
+      const submit = btn => withBusy(btn, async () => {
+        const r = await api('verify.edit', { pid: d.pid, scope: spec.scope, oid: spec.oid || '', field: spec.field, value: el.value });
+        toast('Збережено');
+        redraw(r);
+      });
+      dd.querySelector('[data-fsave]').onclick = e => submit(e.target);
+      el.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); submit(dd.querySelector('[data-fsave]')); }
+        if (e.key === 'Escape') dd.querySelector('[data-fcancel]').click();
+      });
+    });
   }
 
   // ---------- Безпека ----------
