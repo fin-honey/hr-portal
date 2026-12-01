@@ -801,7 +801,7 @@
         '<button class="btn primary" id="addUser">Додати користувача</button>' +
       '</div>' +
       '<p class="muted" style="margin:-4px 0 12px">Доступ до документа довідки (лише перегляд) видається активним користувачам автоматично, без листа. ' +
-        '<button class="btn link" id="syncHelp">Звірити доступ до довідки</button></p>' +
+        '<button class="btn link" id="syncHelp">Звірити доступи (довідка, папка документів)</button></p>' +
       '<div class="table-wrap"><table>' +
         '<thead><tr><th>Email</th><th>Ролі</th><th>Підрозділи</th><th>Статус</th><th></th></tr></thead><tbody>' +
           '<tr><td>' + esc(d.owner) + '</td><td>' + ROLE_LABELS.superadmin + '</td><td>' + unitsLabel(['*']) + '</td><td>Власник системи</td><td></td></tr>' +
@@ -824,8 +824,11 @@
     $('#addUser').onclick = () => openUserForm(null);
     $('#syncHelp').onclick = e => withBusy(e.target, async () => {
       const r = await api('users.syncHelp');
-      toast('Довідка: доступ відкрито ' + r.granted + ', закрито ' + r.revoked +
-        (r.errors.length ? '. Помилки: ' + r.errors.join('; ') : ''));
+      const docs = r.docs || { granted: 0, revoked: 0, errors: [] };
+      const errs = r.errors.concat(docs.errors);
+      toast('Довідка: відкрито ' + r.granted + ', закрито ' + r.revoked +
+        '. Папка документів: відкрито ' + docs.granted + ', закрито ' + docs.revoked +
+        (errs.length ? '. Помилки: ' + errs.join('; ') : ''), errs.length > 0);
     });
     view().querySelectorAll('[data-edit]').forEach(b =>
       b.onclick = () => openUserForm(d.users.find(u => u.email === b.dataset.edit)));
