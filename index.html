@@ -203,6 +203,9 @@
   .fld-form { display: flex; flex-wrap: wrap; gap: 8px; }
   .fld-form input, .fld-form select { width: auto; min-width: 0; flex: 1 1 200px; }
   .fld-form .fld-date { flex: 1 1 150px; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  table.hc th.num { white-space: normal; min-width: 90px; }
+  tr.total td { border-top: 2px solid var(--line); font-weight: 600; }
   .edit-log div { font-size: 13px; }
   .state-hist { margin-top: 6px; font-size: 13px; }
   .row-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
@@ -307,6 +310,7 @@
     .table-wrap td:not([data-label]) { display: block; }
     .table-wrap td.actions { display: block; text-align: left; padding-top: 8px; }
     .table-wrap td.actions::before { content: none; }
+    .table-wrap td.num { white-space: normal; text-align: left; }
     .table-wrap td.actions .btn.link { padding-left: 0; }
     .inline-edit { justify-content: flex-start; }
     tr.clickable:hover td { background: none; }
@@ -576,13 +580,19 @@
     if (b.canHrDesk) hr.push({ id: 'hrdesk', label: 'Заявки на оформлення' }, { id: 'verify', label: 'Перевірка даних' });
     const vacations = [];
     if (b.canVacRequest) vacations.push({ id: 'vacnew', label: 'Нова відпустка' });
-    if (b.canVacations) vacations.push({ id: 'vacreqs', label: 'Заявки на відпустку' }, { id: 'vacbal', label: 'Залишки днів' });
+    if (b.canVacations) vacations.push({ id: 'vacreqs', label: 'Заявки на відпустку' });
+    if (b.canVacBalances) vacations.push({ id: 'vacbal', label: 'Залишки днів' });
     if (b.canVacAdjust) vacations.push({ id: 'vac14', label: 'Контроль 14 днів' }, { id: 'vacdebts', label: 'Борги офіційних днів' });
+    const sick = [];
+    if (b.canSick) sick.push({ id: 'sick', label: 'Лікарняні' });
+    if (b.canVacBalances) sick.push({ id: 'sickrep', label: 'На лікарняному на дату' });
     const acc = b.canAccounting ? [
       { id: 'acctab', label: 'Табельні номери' },
       { id: 'accsettle', label: 'Розрахунки при звільненні' },
-      { id: 'accvac', label: 'Відпускні' }
+      { id: 'accvac', label: 'Відпускні' },
+      { id: 'accsick', label: 'Лікарняні' }
     ] : [];
+    const reports = b.canReports ? [{ id: 'rephead', label: 'Оформлені на дату' }] : [];
     const settings = [];
     if (b.canManageUsers) settings.push({ id: 'users', label: 'Користувачі' });
     if (b.editableDicts.length) settings.push({ id: 'dicts', label: 'Довідники' });
@@ -590,7 +600,9 @@
     return { top: top, groups: [
       { title: 'Кадрові заявки', items: hr },
       { title: 'Відпустки', items: vacations },
+      { title: 'Лікарняні', items: sick },
       { title: 'Бухгалтерія', items: acc },
+      { title: 'Звіти', items: reports },
       { title: 'Налаштування', items: settings }
     ] };
   }
@@ -680,7 +692,8 @@
   }
 
   const PAGE_TITLES = { home: 'Головна', request: 'Нова заявка', mine: 'Мої заявки', hrdesk: 'Заявки на оформлення', hrcard: 'Заявка', verify: 'Перевірка даних', verifycard: 'Перевірка працівника', vacbal: 'Залишки днів', vacnew: 'Нова відпустка', vacreqs: 'Заявки на відпустку', vaccard: 'Відпустка', vac14: 'Контроль 14 днів', vacdebts: 'Борги офіційних днів',
-    acctab: 'Табельні номери', accsettle: 'Розрахунки при звільненні', accvac: 'Відпускні', employees: 'Працівники', users: 'Користувачі', dicts: 'Довідники', security: 'Безпека' };
+    acctab: 'Табельні номери', accsettle: 'Розрахунки при звільненні', accvac: 'Відпускні', accsick: 'Нарахування лікарняних',
+    sick: 'Лікарняні', sickrep: 'На лікарняному на дату', rephead: 'Оформлені на дату', employees: 'Працівники', users: 'Користувачі', dicts: 'Довідники', security: 'Безпека' };
 
   function go(page) {
     state.page = page;
@@ -695,6 +708,7 @@
     });
     view().onchange = null;
     ({ home: renderHome, request: renderRequest, mine: renderMine, employees: renderEmployees, hrdesk: renderHrDesk, hrcard: renderHrCard, verify: renderVerify, verifycard: renderVerifyCard, vacbal: renderVacBalances, vacnew: renderVacNew, vacreqs: renderVacReqs, vaccard: renderVacCard, vac14: renderVac14, vacdebts: renderVacDebts, acctab: () => renderAccounting('tab'), accsettle: () => renderAccounting('settle'), accvac: () => renderAccounting('vac'),
+       accsick: renderAccSick, sick: renderSick, sickrep: renderSickReport, rephead: renderHeadcount,
        users: renderUsers, dicts: renderDictList, security: renderSecurity })[page]();
   }
 
@@ -1760,6 +1774,7 @@
         '<select id="eUnit">' + opt(units, 'Усі підрозділи') + '</select>' +
         '<select id="eEntity">' + opt(entities, 'Усі юрособи') + '</select>' +
         '<select id="eFormal"><option value="">Оформлені й неоформлені</option><option value="yes">Лише оформлені</option><option value="no">Лише неоформлені</option></select>' +
+        '<select id="eType" aria-label="Тип зайнятості"><option value="">Основне й сумісництво</option><option>Основне місце роботи</option><option>За сумісництвом</option></select>' +
         '<label class="check"><input type="checkbox" id="eInactive"> Показати вибулих</label>' +
       '</div>' +
       '<p class="muted" id="eCount"></p>' +
@@ -1767,7 +1782,7 @@
         '<thead><tr><th>Працівник</th><th>Підрозділ</th><th>Посада</th><th>У компанії з</th><th>Оформлення</th><th>Табельний</th></tr></thead>' +
         '<tbody id="eBody"></tbody></table></div>';
 
-    ['eSearch', 'eUnit', 'eEntity', 'eFormal', 'eInactive'].forEach(id => {
+    ['eSearch', 'eUnit', 'eEntity', 'eFormal', 'eType', 'eInactive'].forEach(id => {
       $('#' + id).addEventListener(id === 'eSearch' ? 'input' : 'change', filterEmployees);
     });
     filterEmployees();
@@ -1775,13 +1790,15 @@
 
   function filterEmployees() {
     const q = v('#eSearch').toLowerCase();
-    const unit = v('#eUnit'), entity = v('#eEntity'), formal = v('#eFormal');
+    const unit = v('#eUnit'), entity = v('#eEntity'), formal = v('#eFormal'), type = v('#eType');
     const showInactive = $('#eInactive').checked;
+    // Юрособа й тип — в одному оформленні: «на ФОП X як основне місце»
+    const offMatch = o => (!entity || o.entity === entity) && (!type || o.type === type);
 
     const list = staff.filter(s =>
       (showInactive || s.active) &&
       (!unit || s.unit === unit) &&
-      (!entity || s.official.some(o => o.entity === entity)) &&
+      (!(entity || type) || s.official.some(offMatch)) &&
       (!formal || (formal === 'yes' ? s.official.length > 0 : s.official.length === 0)) &&
       (!q || (s.name + ' ' + s.position).toLowerCase().indexOf(q) !== -1));
 
@@ -1793,12 +1810,276 @@
           (s.start && s.start !== s.since ? '<div class="muted">на посаді з ' + esc(s.start) + '</div>' : '') + '</td>' +
         '<td>' + (s.since ? esc(s.since) : '<span class="muted">—</span>') + '</td>' +
         '<td>' + (s.official.length
-          ? s.official.map(o => esc(o.entity) + (o.since ? ' <span class="muted">з ' + esc(o.since) + '</span>' : '') + stateTag(o) +
+          ? s.official.map(o => esc(o.entity) + (o.since ? ' <span class="muted">з ' + esc(o.since) + '</span>' : '') + stateTag(o) + typeTag(o.type) +
               (o.position ? '<div class="muted">' + esc(o.position) + '</div>' : '')).join('<br>')
           : '<span class="muted">не оформлений</span>') + '</td>' +
         '<td>' + esc(s.official.map(o => o.tab).filter(Boolean).join(', ')) + '</td>' +
       '</tr>').join('') ||
       '<tr><td colspan="6" class="muted">Нікого не знайдено. Змініть фільтри.</td></tr>';
+  }
+
+  // Позначка типу зайнятості: основне місце / сумісництво
+  function typeTag(type) {
+    if (type === 'Основне місце роботи') return ' <span class="tag">основне</span>';
+    if (type === 'За сумісництвом') return ' <span class="tag new">сумісник</span>';
+    return '';
+  }
+
+  // ---------- Звіт: оформлені на дату ----------
+
+  async function renderHeadcount() {
+    view().innerHTML = '<h1>Оформлені на дату</h1>' +
+      '<p class="lead">Скільки людей оформлено на кожній юрособі на обрану дату. «Працюють» — без мобілізованих і відпусток по догляду за дитиною чи вагітності: вони в окремій колонці.</p>' +
+      '<div class="toolbar filters">' +
+        '<label for="hcDate">Дата</label><input type="date" id="hcDate" value="' + localIso(new Date()) + '">' +
+        '<select id="hcType" aria-label="Тип юрособи"><option value="">ФОП і ТОВ</option><option>ФОП</option><option>ТОВ</option></select>' +
+      '</div><div id="hcBody"><p class="muted">Завантаження…</p></div>';
+    const load = async () => {
+      $('#hcBody').innerHTML = '<p class="muted">Завантаження…</p>';
+      try { state.headcount = await api('report.headcount', { date: v('#hcDate') }); drawHeadcount(); }
+      catch (e) { if (!e.gate) $('#hcBody').innerHTML = '<p class="error">' + esc(e.error || e.message) + '</p>'; }
+    };
+    $('#hcDate').addEventListener('change', load);
+    $('#hcType').addEventListener('change', drawHeadcount);
+    load();
+  }
+
+  function drawHeadcount() {
+    const d = state.headcount;
+    if (!d) return;
+    const t = v('#hcType');
+    const rows = d.rows.filter(r => !t || r.type === t);
+    const sum = k => rows.reduce((s, r) => s + r[k], 0);
+    const line = (label, r, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + label + '</td>' +
+      '<td class="num"><b>' + r.working + '</b></td><td class="num">' + r.main + '</td><td class="num">' + r.part + '</td>' +
+      '<td class="num">' + (r.away || '<span class="muted">0</span>') + '</td><td class="num">' + (r.working + r.away) + '</td></tr>';
+    $('#hcBody').innerHTML = '<p class="muted">Станом на ' + esc(d.date) + '. Натисніть на юрособу, щоб побачити людей.</p>' +
+      '<div class="table-wrap"><table class="hc"><thead><tr><th>Юрособа</th><th class="num">Працюють, усього</th>' +
+        '<th class="num">у т.ч. основне місце</th><th class="num">у т.ч. сумісники</th>' +
+        '<th class="num">Не працюють (мобіл., декрет) — не входять у «Працюють»</th><th class="num">Усього оформлено</th></tr></thead><tbody>' +
+        rows.map((r, i) => line('<button class="btn link" data-hc="' + i + '">' + esc(r.entity) + '</button>', r)).join('') +
+        (rows.length ? line('<b>Разом</b>', { working: sum('working'), main: sum('main'), part: sum('part'), away: sum('away') }, 'total') : '') +
+      '</tbody></table></div>' +
+      (rows.length ? '' : '<p class="muted">На цю дату оформлених немає.</p>') +
+      '<div id="hcPeople"></div>';
+    view().querySelectorAll('[data-hc]').forEach(b => b.onclick = () => {
+      const r = rows[Number(b.dataset.hc)];
+      $('#hcPeople').innerHTML = '<div class="panel"><div class="panel-head"><h2>' + esc(r.entity) + '</h2>' +
+          '<button class="btn" id="hcClose">Згорнути</button></div>' +
+        '<div class="table-wrap"><table><thead><tr><th>Працівник</th><th>Офіційна посада</th><th>Тип</th><th>Стан на дату</th><th>Табельний</th></tr></thead><tbody>' +
+          r.people.map(p => '<tr' + (p.state === 'Працює' ? '' : ' class="inactive"') + '><td>' + esc(p.name) + '</td><td>' + esc(p.position) + '</td>' +
+            '<td>' + typeTag(p.type) + '</td><td>' + esc(p.state) + '</td><td>' + esc(p.tab) + '</td></tr>').join('') +
+        '</tbody></table></div></div>';
+      $('#hcClose').onclick = () => { $('#hcPeople').innerHTML = ''; };
+      $('#hcPeople').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+
+  // ---------- Лікарняні ----------
+
+  const SICK_TAG = { 'Відкритий': '<span class="tag new">відкритий</span>', 'Закритий': '<span class="tag">закритий</span>' };
+  const sickPeriod = l => esc(l.from) + ' – ' + (l.to ? esc(l.to) : '<span class="muted">ще відкритий</span>');
+  const sickCalcText = l => l.calc === 'Повний' ? 'повністю, по ' + esc(l.calcTo)
+    : l.calc === 'Частковий' ? 'частково, по ' + esc(l.calcTo) : '<span class="muted">не розраховано</span>';
+
+  async function renderSick() {
+    view().innerHTML = '<h1>Лікарняні</h1><p class="muted">Завантаження…</p>';
+    try { state.sick = await api('sick.list'); drawSick(); }
+    catch (e) { if (!e.gate) view().innerHTML = '<h1>Лікарняні</h1><p class="error">' + esc(e.error || e.message) + '</p>'; }
+  }
+
+  function drawSick(warning) {
+    const d = state.sick;
+    view().innerHTML = '<h1>Лікарняні</h1>' +
+      '<p class="lead">Повідомте про відкриття лікарняного і про його закриття. Лікарняний відкривається на конкретне офіційне оформлення: ' +
+        'якщо людина оформлена на кількох юрособах — окремо на кожну. Діагноз не вказуємо.</p>' +
+      (warning ? '<div class="status-box warn">' + esc(warning) + '</div>' : '') +
+      '<div class="form-actions"><button class="btn primary" id="skOpen">Повідомити про відкриття</button>' +
+        '<button class="btn" id="skClose">Повідомити про закриття</button></div>' +
+      '<div id="skForm"></div>' +
+      '<div class="toolbar filters">' +
+        '<input type="search" id="skSearch" class="grow" placeholder="Пошук за прізвищем">' +
+        '<select id="skStatus"><option value="Відкритий">Відкриті</option><option value="Закритий">Закриті</option><option value="">Усі</option></select>' +
+      '</div><p class="muted" id="skCount"></p>' +
+      '<div class="table-wrap"><table><thead><tr><th>Працівник</th><th>Юрособа</th><th>Період</th><th>Стан</th><th></th></tr></thead><tbody id="skBody"></tbody></table></div>';
+    $('#skOpen').onclick = () => sickForm('open');
+    $('#skClose').onclick = () => sickForm('close');
+    $('#skSearch').addEventListener('input', filterSick);
+    $('#skStatus').addEventListener('change', filterSick);
+    filterSick();
+  }
+
+  function filterSick() {
+    const d = state.sick, q = v('#skSearch').toLowerCase(), st = v('#skStatus');
+    const list = d.leaves.filter(l => (!st || l.status === st) && (!q || l.name.toLowerCase().indexOf(q) !== -1));
+    $('#skCount').textContent = 'Знайдено: ' + list.length;
+    $('#skBody').innerHTML = list.map(l => '<tr><td>' + esc(l.name) + '<div class="muted">' + esc(l.unit) + ' · ' + esc(l.id) + '</div></td>' +
+        '<td>' + esc(l.entity) + '</td><td>' + sickPeriod(l) + '</td><td>' + (SICK_TAG[l.status] || esc(l.status)) +
+          (l.calc ? '<div class="muted">розраховано ' + sickCalcText(l) + '</div>' : '') + '</td>' +
+        '<td class="actions">' +
+          (l.status === 'Відкритий' ? '<button class="btn link" data-skclose="' + esc(l.id) + '">Закрити</button>' : '') +
+          (l.status === 'Закритий' && d.canEditClosed ? '<button class="btn link" data-skclose="' + esc(l.id) + '">Змінити дату закриття</button>' : '') +
+          (d.canCancel && !(l.calcs || []).length ? '<button class="btn link danger" data-skcancel="' + esc(l.id) + '">Скасувати</button>' : '') +
+        '</td></tr>').join('') || '<tr><td colspan="5" class="muted">Лікарняних немає.</td></tr>';
+    view().querySelectorAll('[data-skclose]').forEach(b => b.onclick = () => sickCloseForm(d.leaves.find(l => l.id === b.dataset.skclose)));
+    view().querySelectorAll('[data-skcancel]').forEach(b => b.onclick = () => sickCancelForm(d.leaves.find(l => l.id === b.dataset.skcancel)));
+  }
+
+  // Вибір працівника пошуком за прізвищем: «ПІБ — підрозділ» → P-ID
+  function sickEmpField() {
+    return '<div class="field"><label for="skEmp">Працівник</label>' +
+      '<input id="skEmp" list="skEmpList" placeholder="Почніть вводити прізвище" autocomplete="off">' +
+      '<datalist id="skEmpList">' + state.sick.employees.map(e => '<option value="' + esc(e.name + ' — ' + e.unit) + '">').join('') + '</datalist></div>';
+  }
+  function sickPickedEmp() {
+    const val = v('#skEmp');
+    return state.sick.employees.find(e => e.name + ' — ' + e.unit === val) || null;
+  }
+  const sickOffOptions = e => e.officials.map(o => '<option value="' + esc(o.oid) + '">' + esc(o.entity) +
+    (o.type === 'За сумісництвом' ? ' (сумісництво)' : '') + '</option>').join('');
+
+  function sickForm(mode) {
+    const d = state.sick;
+    $('#skForm').innerHTML = '<div class="panel"><div class="panel-head"><h2>' + (mode === 'open' ? 'Відкриття лікарняного' : 'Закриття лікарняного') + '</h2>' +
+        '<button class="btn" id="skFormClose">Згорнути</button></div>' + sickEmpField() + '<div id="skFormRest"></div></div>';
+    $('#skFormClose').onclick = () => { $('#skForm').innerHTML = ''; };
+    const rest = () => {
+      const e = sickPickedEmp();
+      if (!e) { $('#skFormRest').innerHTML = ''; return; }
+      if (!e.officials.length) {
+        $('#skFormRest').innerHTML = '<div class="status-box warn">У працівника немає офіційного оформлення в порталі — лікарняний відкрити не можна. ' +
+          'Напишіть відділу кадрів, щоб перевірили оформлення.</div>';
+        return;
+      }
+      const open = d.leaves.filter(l => l.pid === e.pid && l.status === 'Відкритий');
+      if (mode === 'close' && open.length) {
+        $('#skFormRest').innerHTML = '<p>Відкриті лікарняні цього працівника — оберіть, який закривається:</p>' +
+          open.map(l => '<div><button class="btn link" data-skpick="' + esc(l.id) + '">' + esc(l.entity) + ', відкрито ' + esc(l.from) + '</button></div>').join('');
+        view().querySelectorAll('[data-skpick]').forEach(b => b.onclick = () => sickCloseForm(open.find(l => l.id === b.dataset.skpick)));
+        return;
+      }
+      $('#skFormRest').innerHTML =
+        (mode === 'close' ? '<div class="status-box">Відкритого лікарняного цього працівника в порталі немає. Вкажіть дані листа повністю — він одразу збережеться закритим.</div>' : '') +
+        '<div class="field"><label for="skOff">Юрособа (на яку виписано лікарняний)</label><select id="skOff">' + sickOffOptions(e) + '</select></div>' +
+        '<div class="field"><label for="skFrom">Дата відкриття</label><input type="date" id="skFrom" max="' + d.today + '" value="' + d.today + '"></div>' +
+        (mode === 'close' ? '<div class="field"><label for="skTo">Дата закриття</label><input type="date" id="skTo" max="' + d.today + '" value="' + d.today + '"></div>' : '') +
+        '<div class="field"><label for="skComment">Коментар (необов\'язково)</label><input id="skComment" maxlength="300"></div>' +
+        '<div class="form-actions"><button class="btn primary" id="skSave">Зберегти</button></div>';
+      $('#skSave').onclick = ev => withBusy(ev.target, async () => {
+        const r = await api('sick.open', { oid: v('#skOff'), from: v('#skFrom'), to: mode === 'close' ? v('#skTo') : '', comment: v('#skComment') });
+        state.sick = r;
+        toast(mode === 'open' ? 'Лікарняний відкрито' : 'Лікарняний збережено закритим');
+        drawSick(r.warning);
+      });
+    };
+    $('#skEmp').addEventListener('input', rest);
+    $('#skEmp').focus();
+  }
+
+  function sickCloseForm(l) {
+    const d = state.sick;
+    $('#skForm').innerHTML = '<div class="panel"><div class="panel-head"><h2>' + (l.status === 'Закритий' ? 'Зміна дати закриття' : 'Закриття лікарняного') + '</h2>' +
+        '<button class="btn" id="skFormClose">Згорнути</button></div>' +
+      '<p><b>' + esc(l.name) + '</b>, ' + esc(l.entity) + '. Відкрито ' + esc(l.from) + (l.to ? ', закрито ' + esc(l.to) : '') + '.</p>' +
+      '<div class="field"><label for="skTo">Дата закриття</label><input type="date" id="skTo" max="' + d.today + '" value="' + d.today + '"></div>' +
+      '<div class="form-actions"><button class="btn primary" id="skSave">Зберегти</button></div></div>';
+    $('#skFormClose').onclick = () => { $('#skForm').innerHTML = ''; };
+    $('#skSave').onclick = ev => withBusy(ev.target, async () => {
+      const r = await api('sick.close', { id: l.id, to: v('#skTo') });
+      state.sick = r;
+      toast('Лікарняний закрито');
+      drawSick(r.warning);
+    });
+    $('#skForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function sickCancelForm(l) {
+    $('#skForm').innerHTML = '<div class="panel"><div class="panel-head"><h2>Скасувати лікарняний</h2><button class="btn" id="skFormClose">Згорнути</button></div>' +
+      '<p>' + esc(l.name) + ', ' + esc(l.entity) + ', ' + sickPeriod(l) + '. Скасовуйте лише запис, внесений помилково.</p>' +
+      '<div class="field"><label for="skReason">Причина скасування</label><input id="skReason" maxlength="300"></div>' +
+      '<div class="form-actions"><button class="btn danger" id="skDoCancel">Скасувати лікарняний</button></div></div>';
+    $('#skFormClose').onclick = () => { $('#skForm').innerHTML = ''; };
+    $('#skDoCancel').onclick = ev => confirmTwice(ev.target, async () => {
+      state.sick = await api('sick.cancel', { id: l.id, reason: v('#skReason') });
+      toast('Лікарняний скасовано');
+      drawSick();
+    });
+    $('#skForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // Хто на лікарняному на дату
+  async function renderSickReport() {
+    view().innerHTML = '<h1>На лікарняному на дату</h1>' +
+      '<div class="toolbar filters">' +
+        '<label for="srDate">Дата</label><input type="date" id="srDate" value="' + localIso(new Date()) + '">' +
+        '<select id="srUnit" aria-label="Підрозділ"><option value="">Усі підрозділи</option></select>' +
+        '<select id="srType" aria-label="Тип юрособи"><option value="">ФОП і ТОВ</option><option>ФОП</option><option>ТОВ</option></select>' +
+      '</div><div id="srBody"><p class="muted">Завантаження…</p></div>';
+    const load = async () => {
+      $('#srBody').innerHTML = '<p class="muted">Завантаження…</p>';
+      try {
+        state.sickRep = await api('sick.report', { date: v('#srDate') });
+        const units = Array.from(new Set(state.sickRep.list.map(l => l.unit))).sort((a, b) => a.localeCompare(b, 'uk'));
+        const cur = v('#srUnit');
+        $('#srUnit').innerHTML = '<option value="">Усі підрозділи</option>' + units.map(u => '<option' + (u === cur ? ' selected' : '') + '>' + esc(u) + '</option>').join('');
+        drawSickReport();
+      } catch (e) { if (!e.gate) $('#srBody').innerHTML = '<p class="error">' + esc(e.error || e.message) + '</p>'; }
+    };
+    $('#srDate').addEventListener('change', load);
+    $('#srUnit').addEventListener('change', drawSickReport);
+    $('#srType').addEventListener('change', drawSickReport);
+    load();
+  }
+
+  function drawSickReport() {
+    const d = state.sickRep, unit = v('#srUnit'), t = v('#srType');
+    const list = d.list.filter(l => (!unit || l.unit === unit) && (!t || l.entityType === t));
+    $('#srBody').innerHTML = '<p class="muted">Станом на ' + esc(d.date) + ': ' + list.length + '</p>' +
+      '<div class="table-wrap"><table><thead><tr><th>Працівник</th><th>Підрозділ</th><th>Юрособа</th><th>Період</th></tr></thead><tbody>' +
+        (list.map(l => '<tr><td>' + esc(l.name) + '</td><td>' + esc(l.unit) + '</td><td>' + esc(l.entity) + '</td><td>' + sickPeriod(l) + '</td></tr>').join('') ||
+          '<tr><td colspan="4" class="muted">Нікого на лікарняному.</td></tr>') +
+      '</tbody></table></div>';
+  }
+
+  // Бухгалтерія: лікарняні без повного розрахунку
+  async function renderAccSick() {
+    view().innerHTML = '<h1>Нарахування лікарняних</h1><p class="muted">Завантаження…</p>';
+    try { state.accSick = await api('acc.sick'); drawAccSick(); }
+    catch (e) { if (!e.gate) view().innerHTML = '<h1>Нарахування лікарняних</h1><p class="error">' + esc(e.error || e.message) + '</p>'; }
+  }
+
+  function drawAccSick() {
+    const list = state.accSick;
+    view().innerHTML = '<h1>Нарахування лікарняних</h1>' +
+      '<p class="lead">Відкриті й закриті лікарняні без повного розрахунку (' + list.length + '). Фіксуйте кожен розрахунок: ' +
+        'частковий — по яку дату розраховано (можна кілька разів, якщо лікарняний продовжили), повний — коли лікарняний закрито.</p>' +
+      '<div class="table-wrap"><table><thead><tr><th>Працівник</th><th>Юрособа</th><th>Період</th><th>Розрахунки</th><th>Зафіксувати розрахунок</th></tr></thead><tbody>' +
+        (list.map(l => '<tr><td>' + esc(l.name) + '<div class="muted">' + esc(l.unit) + ' · ' + esc(l.id) + '</div></td>' +
+          '<td>' + esc(l.entity) + '</td><td>' + sickPeriod(l) + ' ' + (SICK_TAG[l.status] || '') + '</td>' +
+          '<td>' + ((l.calcs || []).length
+            ? l.calcs.map(c => '<div>' + esc(c.kind) + ' по ' + esc(c.to) + ' <span class="muted">(' + esc(c.when) + ')</span>' +
+                (c.comment ? '<div class="muted">' + esc(c.comment) + '</div>' : '') + '</div>').join('')
+            : '<span class="muted">ще не було</span>') + '</td>' +
+          '<td><div class="inline-row"><input type="date" data-skto="' + esc(l.id) + '" aria-label="По яку дату" value="' + (l.to ? isoFromUa(l.to) : localIso(new Date())) + '">' +
+            '<button class="btn link" data-skpart="' + esc(l.id) + '">Частково по дату</button>' +
+            (l.status === 'Закритий' ? '<button class="btn link" data-skfull="' + esc(l.id) + '">Повністю</button>' : '') + '</div></td></tr>').join('') ||
+          '<tr><td colspan="5" class="muted">Усі лікарняні розраховано.</td></tr>') +
+      '</tbody></table></div>';
+    view().querySelectorAll('[data-skpart]').forEach(b => b.onclick = () => withBusy(b, async () => {
+      state.accSick = await api('acc.sickCalc', { id: b.dataset.skpart, kind: 'partial', to: view().querySelector('[data-skto="' + b.dataset.skpart + '"]').value });
+      toast('Частковий розрахунок зафіксовано');
+      drawAccSick();
+    }));
+    view().querySelectorAll('[data-skfull]').forEach(b => b.onclick = () => confirmTwice(b, async () => {
+      state.accSick = await api('acc.sickCalc', { id: b.dataset.skfull, kind: 'full' });
+      toast('Повний розрахунок зафіксовано');
+      drawAccSick();
+    }));
+  }
+
+  function isoFromUa(s) {
+    const m = String(s || '').match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+    return m ? m[3] + '-' + m[2] + '-' + m[1] : '';
   }
 
   // ---------- Перевірка даних працівників ----------
@@ -2465,11 +2746,14 @@
     }
 
     if (section === 'settle') {
-      html += '<p class="lead">Працівники, що вибувають, — відмітьте, коли розрахунок проведено (' + d.settlements.length + ').</p>' +
+      html += '<p class="lead">Працівники, що вибувають або звільняються з офіційного оформлення, — відмітьте, коли розрахунок проведено (' + d.settlements.length + ').</p>' +
         (d.settlements.length
-          ? '<div class="table-wrap"><table><thead><tr><th>Працівник</th><th>Останній робочий день</th><th>Оформлений</th><th>Заявка</th><th></th></tr></thead><tbody>' +
+          ? '<div class="table-wrap"><table><thead><tr><th>Працівник</th><th>Дія</th><th>Дата звільнення</th><th>Оформлений</th><th>Заявка</th><th></th></tr></thead><tbody>' +
               d.settlements.map(s => '<tr><td>' + esc(s.name) + '<div class="muted">' + esc(s.unit) + '</div></td>' +
-                '<td>' + esc(s.lastDay) + '</td><td>' + esc(s.official) + '</td>' +
+                '<td>' + esc(s.kind) + (s.officialOnly
+                  ? ' <span class="tag new">тільки офіційне</span><div class="muted">працює далі' +
+                    (s.entity ? '; звільнення з ' + esc(s.entity) : '; юрособу визначить HR') + '</div>' : '') + '</td>' +
+                '<td>' + (s.lastDay ? esc(s.lastDay) : '<span class="muted">—</span>') + '</td><td>' + esc(s.official) + '</td>' +
                 '<td>' + esc(s.id) + ' ' + statusTag(s.status) + '</td>' +
                 '<td class="actions"><button class="btn link" data-settle="' + esc(s.id) + '">Розраховано</button></td></tr>').join('') +
             '</tbody></table></div>'
@@ -2577,6 +2861,8 @@
 
   function drawVacBalances() {
     const units = Array.from(new Set(vacData.map(e => e.unit))).sort((a, b) => a.localeCompare(b, 'uk'));
+    const entities = Array.from(new Set([].concat.apply([], vacData.map(e => e.officials.map(o => o.entity))).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b, 'uk'));
     view().innerHTML =
       '<h1>Залишки днів відпустки</h1>' +
       '<p class="lead">24 календарні дні за робочий рік, по одному дню приблизно кожні 15 днів. ' +
@@ -2585,6 +2871,8 @@
       '<div class="toolbar filters">' +
         '<input type="search" id="vSearch" class="grow" placeholder="Пошук за прізвищем">' +
         '<select id="vUnit"><option value="">Усі підрозділи</option>' + units.map(u => '<option>' + esc(u) + '</option>').join('') + '</select>' +
+        '<select id="vEntity" aria-label="Юрособа"><option value="">Усі юрособи</option><option value="__none">Неоформлені</option>' +
+          entities.map(x => '<option>' + esc(x) + '</option>').join('') + '</select>' +
       '</div>' +
       '<p class="muted" id="vCount"></p>' +
       '<div class="table-wrap"><table>' +
@@ -2593,12 +2881,14 @@
         '<tbody id="vBody"></tbody></table></div>';
     $('#vSearch').addEventListener('input', filterVac);
     $('#vUnit').addEventListener('change', filterVac);
+    $('#vEntity').addEventListener('change', filterVac);
     filterVac();
   }
 
   function filterVac() {
-    const q = v('#vSearch').toLowerCase(), unit = v('#vUnit');
-    const list = vacData.filter(e => (!unit || e.unit === unit) && (!q || e.name.toLowerCase().indexOf(q) !== -1));
+    const q = v('#vSearch').toLowerCase(), unit = v('#vUnit'), entity = v('#vEntity');
+    const list = vacData.filter(e => (!unit || e.unit === unit) && (!q || e.name.toLowerCase().indexOf(q) !== -1) &&
+      (!entity || (entity === '__none' ? !e.officials.length : e.officials.some(o => o.entity === entity))));
     $('#vCount').textContent = 'Працівників: ' + list.length;
     $('#vBody').innerHTML = list.map(e =>
       '<tr>' +
