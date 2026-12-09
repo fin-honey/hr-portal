@@ -206,6 +206,13 @@
   td.num, th.num { text-align: right; white-space: nowrap; }
   table.hc th.num { white-space: normal; min-width: 90px; }
   tr.total td { border-top: 2px solid var(--line); font-weight: 600; }
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  .card-grid hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+  ol.timeline { list-style: none; margin: 0; padding: 0; }
+  ol.timeline li { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  ol.timeline li:first-child { border-top: 0; }
+  .tl-date { color: var(--muted); font-variant-numeric: tabular-nums; }
+  @media (max-width: 760px) { ol.timeline li { grid-template-columns: 1fr; gap: 2px; } }
   .edit-log div { font-size: 13px; }
   .state-hist { margin-top: 6px; font-size: 13px; }
   .row-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
@@ -651,6 +658,13 @@
 
   // ---------- Відгук: невелике вікно з текстом ----------
 
+  // Що саме було відкрито в картці: ID працівника / заявки / відпустки і заголовок сторінки (зазвичай ПІБ)
+  function feedbackContext() {
+    const id = { verifycard: state.verifyPid, hrcard: state.hrCardId, vaccard: state.vacId, empcard: state.empPid }[state.page];
+    if (!id) return '';
+    return ' — ' + id + (state.fbWho ? ', ' + state.fbWho : '');
+  }
+
   function openFeedback() {
     setPanels(false, false, false);
     let box = $('#fbModal');
@@ -679,7 +693,7 @@
       try {
         await api('feedback.send', {
           text: v('#fbText'),
-          page: (PAGE_TITLES[state.page] || state.page || '') + ' (' + (state.page || '') + ')',
+          page: (PAGE_TITLES[state.page] || state.page || '') + ' (' + (state.page || '') + ')' + feedbackContext(),
           device: (window.innerWidth < 761 ? 'телефон' : 'комп\'ютер') + ', ' + navigator.userAgent
         });
         close();
@@ -693,22 +707,23 @@
 
   const PAGE_TITLES = { home: 'Головна', request: 'Нова заявка', mine: 'Мої заявки', hrdesk: 'Заявки на оформлення', hrcard: 'Заявка', verify: 'Перевірка даних', verifycard: 'Перевірка працівника', vacbal: 'Залишки днів', vacnew: 'Нова відпустка', vacreqs: 'Заявки на відпустку', vaccard: 'Відпустка', vac14: 'Контроль 14 днів', vacdebts: 'Борги офіційних днів',
     acctab: 'Табельні номери', accsettle: 'Розрахунки при звільненні', accvac: 'Відпускні', accsick: 'Нарахування лікарняних',
-    sick: 'Лікарняні', sickrep: 'На лікарняному на дату', rephead: 'Оформлені на дату', employees: 'Працівники', users: 'Користувачі', dicts: 'Довідники', security: 'Безпека' };
+    sick: 'Лікарняні', sickrep: 'На лікарняному на дату', rephead: 'Оформлені на дату', empcard: 'Картка працівника', employees: 'Працівники', users: 'Користувачі', dicts: 'Довідники', security: 'Безпека' };
 
   function go(page) {
     state.page = page;
+    state.fbWho = '';   // ПІБ для відгуку ставить сама картка, коли намалюється
     const helpWasOpen = document.body.classList.contains('help-open');
     setPanels(false, false);
     if (helpWasOpen) openHelp();
     document.title = 'HR портал | ' + (PAGE_TITLES[page] || '');
     window.scrollTo(0, 0);
     document.querySelectorAll('.nav-item').forEach(b => {
-      if (b.dataset.page === ({ hrcard: 'hrdesk', vaccard: 'vacreqs', verifycard: 'verify' }[page] || page)) b.setAttribute('aria-current', 'page');
+      if (b.dataset.page === ({ hrcard: 'hrdesk', vaccard: 'vacreqs', verifycard: 'verify', empcard: 'employees' }[page] || page)) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
     view().onchange = null;
     ({ home: renderHome, request: renderRequest, mine: renderMine, employees: renderEmployees, hrdesk: renderHrDesk, hrcard: renderHrCard, verify: renderVerify, verifycard: renderVerifyCard, vacbal: renderVacBalances, vacnew: renderVacNew, vacreqs: renderVacReqs, vaccard: renderVacCard, vac14: renderVac14, vacdebts: renderVacDebts, acctab: () => renderAccounting('tab'), accsettle: () => renderAccounting('settle'), accvac: () => renderAccounting('vac'),
-       accsick: renderAccSick, sick: renderSick, sickrep: renderSickReport, rephead: renderHeadcount,
+       empcard: renderEmpCard, accsick: renderAccSick, sick: renderSick, sickrep: renderSickReport, rephead: renderHeadcount,
        users: renderUsers, dicts: renderDictList, security: renderSecurity })[page]();
   }
 
@@ -717,7 +732,7 @@
   // Текст береться з Google-документа довідки: вкладка = розділ меню, заголовок 1 = сторінка порталу
 
   // Картки заявок показують довідку свого списку
-  const HELP_PAGE = { hrcard: 'hrdesk', vaccard: 'vacreqs', verifycard: 'verify' };
+  const HELP_PAGE = { hrcard: 'hrdesk', vaccard: 'vacreqs', verifycard: 'verify', empcard: 'employees' };
 
   function helpDrawer() {
     let d = $('#helpDrawer');
@@ -1804,7 +1819,7 @@
 
     $('#eCount').textContent = 'Знайдено: ' + list.length;
     $('#eBody').innerHTML = list.map(s =>
-      '<tr class="' + (s.active ? '' : 'inactive') + '">' +
+      '<tr class="clickable' + (s.active ? '' : ' inactive') + '" data-pid="' + esc(s.pid) + '" tabindex="0">' +
         '<td>' + esc(s.name) + (s.active ? '' : ' <span class="tag off">вибув</span>') + '</td>' +
         '<td>' + esc(s.unit) + '</td><td>' + esc(s.position) +
           (s.start && s.start !== s.since ? '<div class="muted">на посаді з ' + esc(s.start) + '</div>' : '') + '</td>' +
@@ -1816,6 +1831,80 @@
         '<td>' + esc(s.official.map(o => o.tab).filter(Boolean).join(', ')) + '</td>' +
       '</tr>').join('') ||
       '<tr><td colspan="6" class="muted">Нікого не знайдено. Змініть фільтри.</td></tr>';
+    view().querySelectorAll('#eBody [data-pid]').forEach(tr => {
+      tr.onclick = () => openEmpCard(tr.dataset.pid);
+      tr.onkeydown = e => { if (e.key === 'Enter') openEmpCard(tr.dataset.pid); };
+    });
+  }
+
+  // ---------- Картка працівника ----------
+
+  const EV_KIND = { work: 'Робота', official: 'Оформлення', state: 'Стан', request: 'Заявка', vacation: 'Відпустка',
+    days: 'Дні відпустки', sick: 'Лікарняний', edit: 'Дані' };
+
+  function openEmpCard(pid) {
+    state.empPid = pid;
+    go('empcard');
+  }
+
+  async function renderEmpCard() {
+    view().innerHTML = '<p><button class="btn link back" id="backToStaff">← Працівники</button></p><div id="empCard"><p class="muted">Завантаження…</p></div>';
+    $('#backToStaff').onclick = () => go('employees');
+    try { state.empCard = await api('emp.card', { pid: state.empPid }); drawEmpCard(); }
+    catch (e) { if (!e.gate) $('#empCard').innerHTML = '<p class="error">' + esc(e.error || e.message) + '</p>'; }
+  }
+
+  function drawEmpCard() {
+    const d = state.empCard;
+    state.fbWho = d.name;
+    const row = (k, val) => '<dt>' + esc(k) + '</dt><dd>' + (val || '<span class="muted">—</span>') + '</dd>';
+    const kinds = Array.from(new Set(d.events.map(e => e.kind)));
+    $('#empCard').innerHTML =
+      '<h1>' + esc(d.name) + (d.active ? '' : ' <span class="tag off">вибув</span>') + '</h1>' +
+      (d.needsCheck && d.canVerify ? '<p><button class="btn link" id="ecVerify">Дані потребують перевірки — відкрити «Перевірку даних»</button></p>' : '') +
+      '<div class="card-grid">' +
+        '<section class="panel"><h2>Робота</h2><dl class="details">' +
+          row('Підрозділ', esc(d.unit)) + row('Посада', esc(d.position)) +
+          row('У компанії з', esc(d.since)) + row('На посаді з', esc(d.positionSince)) +
+          (d.lastDay ? row('Останній робочий день', esc(d.lastDay)) : '') +
+          (d.ipn ? row('РНОКПП', esc(d.ipn)) : '') +
+          (d.balance && d.balance.mgmt ? row('Управлінські дні', balanceHtml(d.balance.mgmt)) : '') +
+        '</dl></section>' +
+        '<section class="panel"><h2>Офіційне оформлення</h2>' +
+          (d.officials.length ? d.officials.map(o => {
+            const b = d.balance ? (d.balance.officials || []).find(x => x.entity === o.entity) : null;
+            return '<dl class="details">' +
+              row('Юрособа', esc(o.entity) + typeTag(o.type) + stateTag(o)) +
+              row('Посада', esc(o.position)) + row('Оформлений з', esc(o.since)) + row('Табельний номер', esc(o.tab)) +
+              (o.salary ? row('Оклад (ставка)', esc(o.salary)) : '') + (o.schedule ? row('Графік', esc(o.schedule)) : '') +
+              (b ? row('Офіційні дні', balanceHtml(b)) : '') + '</dl>';
+          }).join('<hr>') : '<p class="muted">Зараз не оформлений офіційно.</p>') +
+        '</section>' +
+      '</div>' +
+      '<section class="panel"><div class="panel-head"><h2>Історія (' + d.events.length + ')</h2>' +
+        '<select id="ecKind" aria-label="Тип подій"><option value="">Усі події</option>' +
+          kinds.map(k => '<option value="' + k + '">' + esc(EV_KIND[k] || k) + '</option>').join('') + '</select></div>' +
+        '<div id="ecEvents"></div></section>';
+    if ($('#ecVerify')) $('#ecVerify').onclick = () => { state.verifyPid = d.pid; go('verifycard'); };
+    $('#ecKind').addEventListener('change', drawEmpEvents);
+    drawEmpEvents();
+  }
+
+  function drawEmpEvents() {
+    const d = state.empCard, k = v('#ecKind');
+    const list = d.events.filter(e => !k || e.kind === k);
+    $('#ecEvents').innerHTML = list.length
+      ? '<ol class="timeline">' + list.map((e, i) =>
+          '<li><span class="tl-date">' + esc(e.date) + '</span>' +
+          '<span class="tl-body"><span class="tag">' + esc(EV_KIND[e.kind] || e.kind) + '</span> ' +
+            (e.link ? '<button class="btn link" data-ev="' + i + '">' + esc(e.title) + '</button>' : '<b>' + esc(e.title) + '</b>') +
+            (e.details ? '<div class="muted">' + esc(e.details) + '</div>' : '') + '</span></li>').join('') + '</ol>'
+      : '<p class="muted">Подій немає.</p>';
+    view().querySelectorAll('[data-ev]').forEach(b => b.onclick = () => {
+      const e = list[Number(b.dataset.ev)];
+      if (e.link.page === 'hrcard') openHrRequest(e.link.id);
+      else if (e.link.page === 'vaccard') { state.vacId = e.link.id; go('vaccard'); }
+    });
   }
 
   // Позначка типу зайнятості: основне місце / сумісництво
@@ -2160,6 +2249,7 @@
       '<span class="fld-val">' + (val || '<span class="muted">—</span>') + '</span>' +
       (d.needs ? '<button class="btn link fld-edit" type="button" aria-label="Змінити: ' + esc(k) + '">Змінити</button>' : '') + '</dd>';
     const name = [d.last, d.first, d.middle].filter(Boolean).join(' ');
+    state.fbWho = name;
     const approx = /приблизна/.test(d.sinceNote) ? ' <span class="tag new">дата приблизна</span>' : '';
 
     const history = d.facts.length > 1
@@ -2403,21 +2493,26 @@
         '</select>' +
         '<select id="hDay"><option value="">Візит: будь-коли</option><option value="today">Візит сьогодні</option><option value="tomorrow">Візит завтра</option></select>' +
         '<select id="hOrg"><option value="">Усі організації</option><option value="ТОВ">Лише ТОВ</option><option value="ФОП">Лише ФОП</option><option value="none">Юрособа не визначена</option></select>' +
+        '<select id="hUnit" aria-label="Підрозділ"><option value="">Усі підрозділи</option>' +
+          uniqSorted(hrQueue.map(q => q.unit)).map(u => '<option>' + esc(u) + '</option>').join('') + '</select>' +
+        '<select id="hAuthor" aria-label="Автор заявки"><option value="">Усі автори</option>' +
+          uniqSorted(hrQueue.map(q => q.author.toLowerCase())).map(a => '<option value="' + esc(a) + '">' + esc(a === hrMeta.me ? a + ' (я)' : a) + '</option>').join('') + '</select>' +
       '</div>' +
       '<p class="muted" id="hCount"></p>' +
       '<div class="table-wrap"><table>' +
         '<thead><tr><th>Номер</th><th>Подано</th><th>Подія</th><th>Працівник</th><th>Візит</th><th>Відповідальний</th><th>Статус</th></tr></thead>' +
         '<tbody id="hBody"></tbody></table></div>';
 
-    ['hSearch', 'hStatus', 'hEvent', 'hSort', 'hResp', 'hDay', 'hOrg'].forEach(id =>
+    ['hSearch', 'hStatus', 'hEvent', 'hSort', 'hResp', 'hDay', 'hOrg', 'hUnit', 'hAuthor'].forEach(id =>
       $('#' + id).addEventListener(id === 'hSearch' ? 'input' : 'change', filterHr));
     filterHr();
   }
 
   function filterHr() {
     const q = v('#hSearch').toLowerCase(), status = v('#hStatus'), event = v('#hEvent'), sort = v('#hSort');
-    const resp = v('#hResp'), day = v('#hDay'), org = v('#hOrg');
+    const resp = v('#hResp'), day = v('#hDay'), org = v('#hOrg'), unit = v('#hUnit'), author = v('#hAuthor');
     const list = hrQueue.filter(r =>
+      (!unit || r.unit === unit) && (!author || r.author.toLowerCase() === author) &&
       (!status || r.status === status) && (!event || r.eventLabel === event) &&
       (!resp || (resp === 'mine' ? r.responsible === hrMeta.me : resp === 'none' ? !r.responsible : r.responsible === resp)) &&
       (!day || r.visitDay === (day === 'today' ? hrMeta.today : hrMeta.tomorrow)) &&
@@ -2431,13 +2526,19 @@
     $('#hBody').innerHTML = list.map(r =>
       '<tr class="clickable" data-id="' + esc(r.id) + '">' +
         '<td>' + esc(r.id) + '</td><td>' + esc(r.received) + '</td><td>' + esc(r.eventLabel) + '</td>' +
-        '<td>' + esc(r.name) + '<div class="muted">' + esc(r.unit) + '</div></td>' +
+        '<td>' + esc(r.name) + '<div class="muted">' + esc(r.unit) + '</div>' +
+          (r.author ? '<div class="muted">подав: ' + esc(r.author) + '</div>' : '') + '</td>' +
         '<td>' + esc(r.visit || '—') + '</td>' +
         '<td>' + (r.responsible ? esc(r.responsible === hrMeta.me ? 'я' : r.responsible) : '<span class="muted">не призначено</span>') + '</td>' +
         '<td>' + statusTag(r.status) + (r.entity ? '<div class="muted">' + esc(r.entity) + '</div>' : '') + '</td>' +
       '</tr>').join('') ||
       '<tr><td colspan="7" class="muted">Заявок немає. Змініть фільтри.</td></tr>';
     view().querySelectorAll('#hBody [data-id]').forEach(tr => tr.onclick = () => openHrRequest(tr.dataset.id));
+  }
+
+  // Унікальні непорожні значення за абеткою — для списків фільтрів
+  function uniqSorted(list) {
+    return Array.from(new Set(list.filter(Boolean))).sort((a, b) => a.localeCompare(b, 'uk'));
   }
 
   function openHrRequest(id) {
@@ -2572,6 +2673,7 @@
             esc(x.from || '—') + '» → «' + esc(x.to || '—') + '»</li>').join('') + '</ul></div>'
       : '';
 
+    state.fbWho = [d.display['Прізвище'], d.display["Ім'я"]].filter(Boolean).join(' ');
     $('#hrDetail').innerHTML =
       '<h1>Заявка ' + esc(d.id) + ' ' + statusTag(d.status) + '</h1>' +
       (d.warnings && d.warnings.length
@@ -3126,6 +3228,7 @@
           ' (' + r.days + ' ' + daysWord(r.days) + ')' + (r.closedLater ? ' <span class="muted">— закрито ' + esc(r.closedLater) + '</span>' : '') + '</li>').join('') + '</ul>'
       : '';
 
+    state.fbWho = d.name;
     $('#vacCard').innerHTML =
       '<h1>Відпустка ' + esc(d.id) + ' ' + statusTag(d.status) + '</h1>' +
       '<section class="panel"><h2>Заявка</h2>' +
