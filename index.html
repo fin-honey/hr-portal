@@ -2231,9 +2231,12 @@
   }
 
   async function renderVerifyCard() {
-    view().innerHTML = '<p><button class="btn link back" id="backToVerify">← Перевірка даних</button></p>' +
+    // Прийшли із заявки (перевірка перед проведенням) — повертаємось до неї
+    const back = state.verifyReturn;
+    state.verifyReturn = '';
+    view().innerHTML = '<p><button class="btn link back" id="backToVerify">' + (back ? '← Заявка ' + esc(back) : '← Перевірка даних') + '</button></p>' +
       '<div id="vfDetail"><p class="muted">Завантаження…</p></div>';
-    $('#backToVerify').onclick = () => go('verify');
+    $('#backToVerify').onclick = () => back ? openHrRequest(back) : go('verify');
     try {
       drawVerifyCard(await api('verify.card', { pid: state.verifyPid }));
     } catch (e) {
@@ -2674,8 +2677,13 @@
       : '';
 
     state.fbWho = [d.display['Прізвище'], d.display["Ім'я"]].filter(Boolean).join(' ');
+    const needVerify = d.verify && d.verify.needs && d.status === 'Нова';
     $('#hrDetail').innerHTML =
       '<h1>Заявка ' + esc(d.id) + ' ' + statusTag(d.status) + '</h1>' +
+      (needVerify
+        ? '<div class="status-box warn"><b>Спершу перевірте дані працівника.</b> Його перенесли з попереднього обліку, і дані ще не підтверджено. ' +
+            'Поки перевірку не пройдено, заявку не можна провести. <button class="btn link" id="hrGoVerify">Перейти до перевірки →</button></div>'
+        : '') +
       (d.warnings && d.warnings.length
         ? '<div class="status-box err"><b>Проведено, але потрібна ручна дія:</b><br>' + d.warnings.map(esc).join('<br>') + '</div>'
         : '') +
@@ -2686,6 +2694,7 @@
       '</section>' +
       (open ? '<section class="panel"><h2>Дії відділу кадрів</h2>' + form + '</section>' : '');
 
+    if ($('#hrGoVerify')) $('#hrGoVerify').onclick = () => { state.verifyPid = d.verify.pid; state.verifyReturn = d.id; go('verifycard'); };
     if (open && d.editable.length) $('#hEditToggle').onclick = () => openHrEdit(d);
     if (!open) return;
 
