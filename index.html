@@ -3665,6 +3665,35 @@
       '</div>' +
       '<p class="muted">Якщо кнопка входу не працює, відкрийте портал у Chrome або Safari, а не у вбудованому браузері месенджера.</p>';
 
+    // Вбудований браузер месенджера: вікно входу Google там біле або не повертає результат — одразу пояснюємо, що робити
+    const inApp = inAppBrowserName();
+    if (inApp) {
+      const url = location.origin + location.pathname;
+      const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+      $('#googleButton').outerHTML =
+        '<div class="status-box warn" id="inAppBox"><b>Портал відкрито всередині ' + esc(inApp) + '.</b> ' +
+          'Тут вхід через Google не працює (порожня біла сторінка). Відкрийте портал у ' + (isIos ? 'Safari' : 'Chrome') + ':' +
+          '<ol style="margin:8px 0 0 18px">' +
+            (isIos
+              ? '<li>натисніть меню браузера (≡, ⋯ або значок компаса) → <b>«Відкрити в Safari»</b>;</li>'
+              : '<li>натисніть <b>«Відкрити в Chrome»</b> нижче або ⋮ → «Відкрити в браузері»;</li>') +
+            '<li>або скопіюйте посилання і вставте його в ' + (isIos ? 'Safari' : 'Chrome') + '.</li>' +
+          '</ol>' +
+          '<div class="form-actions" style="margin-top:12px">' +
+            (isIos ? '' : '<a class="btn primary" href="intent://' + esc(url.replace(/^https?:\/\//, '')) + '#Intent;scheme=https;package=com.android.chrome;end">Відкрити в Chrome</a>') +
+            '<button class="btn" type="button" id="copyLink">Скопіювати посилання</button>' +
+            '<button class="btn link" type="button" id="tryHere">Все одно спробувати тут</button>' +
+          '</div>' +
+          '<input id="portalUrl" readonly value="' + esc(url) + '" style="margin-top:8px" aria-label="Посилання на портал">' +
+        '</div><div id="googleButton" style="min-height:44px" hidden></div>';
+      $('#copyLink').onclick = async () => {
+        const f = $('#portalUrl');
+        try { await navigator.clipboard.writeText(f.value); } catch (e) { f.select(); try { document.execCommand('copy'); } catch (e2) { /* лишається виділене поле */ } }
+        toast('Посилання скопійовано — вставте його в ' + (isIos ? 'Safari' : 'Chrome'));
+      };
+      $('#tryHere').onclick = () => { $('#googleButton').hidden = false; };
+    }
+
     const tryRender = () => {
       if (!(window.google && google.accounts && google.accounts.id)) return setTimeout(tryRender, 200);
       google.accounts.id.initialize({
@@ -3678,6 +3707,22 @@
       });
     };
     tryRender();
+  }
+
+  // Назва застосунку, якщо сторінку відкрито в його вбудованому браузері; '' — звичайний браузер
+  function inAppBrowserName() {
+    const ua = navigator.userAgent || '';
+    if (window.TelegramWebviewProxy || window.TelegramWebview || /Telegram/i.test(ua)) return 'Telegram';
+    if (/Viber/i.test(ua)) return 'Viber';
+    if (/Instagram/i.test(ua)) return 'Instagram';
+    if (/FBAN|FBAV|FB_IAB/i.test(ua)) return 'Facebook';
+    if (/\bLine\//i.test(ua)) return 'Line';
+    // Портал, доданий на екран «Додому», — звичайний режим, не вбудований браузер
+    if (navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) return '';
+    // iOS: вбудований WebKit без «Safari/» у рядку браузера; Android: WebView з «; wv)»
+    if (/iPhone|iPad|iPod/i.test(ua) && /AppleWebKit/i.test(ua) && !/Safari\//i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua)) return 'застосунку';
+    if (/Android/i.test(ua) && /; wv\)/i.test(ua)) return 'застосунку';
+    return '';
   }
 
   function loginError(msg) {
